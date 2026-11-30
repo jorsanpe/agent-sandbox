@@ -38,8 +38,8 @@ For smaller updates:
 
 | Command | What it updates |
 | --- | --- |
-| `agent-sandbox upgrade` | Application, host wrappers, base OS, Node, npm, Go, Debian packages, global npm packages, Codex, and Claude Code |
-| `agent-sandbox upgrade agents` | Codex and Claude Code to their latest npm releases |
+| `agent-sandbox upgrade` | Application, host wrappers, base OS, Node, npm, Go, Debian packages, global npm packages, Codex, Claude Code, and Antigravity CLI |
+| `agent-sandbox upgrade agents` | Codex and Claude Code to their latest npm releases, and Antigravity CLI via its official installer |
 | `agent-sandbox upgrade system` | Debian packages within the current Debian release |
 | `agent-sandbox upgrade npm` | Global npm packages within their declared version ranges |
 
@@ -59,7 +59,7 @@ agent-sandbox upgrade
 ```
 
 Commit or otherwise preserve local repository edits before pulling. `install.sh`
-registers the source checkout, refreshes the three managed wrappers and installed
+registers the source checkout, refreshes the four managed wrappers and installed
 entrypoint, and copies the image and upgrade definitions to
 `~/.local/share/agent-sandbox`. It builds the starting image but preserves the
 existing shared tools image and agent volumes. The following upgrade migrates
@@ -87,8 +87,8 @@ commands. Otherwise, it uses the shared image. It then:
 3. Upgrades Debian packages in a disposable build and installs the current default
    packages. For Bookworm, it replaces the standard Debian apt sources with Trixie
    sources and supplies the target image's archive verification keys.
-4. Replaces the managed Node executable, npm directory, Go directory, and agent
-   entrypoint. It updates global npm packages and agents and rebuilds native npm
+4. Replaces the managed Node executable, npm directory, Go directory, Antigravity
+   executable, and agent entrypoint. It updates global npm packages and agents and rebuilds native npm
    dependencies for the new Node version.
 5. Checks that manually installed Debian packages remain installed and verifies
    that the runtimes, agents, and a Python virtual environment work as a non-root
@@ -123,6 +123,7 @@ from your host terminal:
 ```bash
 codex --version
 claude --version
+agy --version
 ```
 
 To inspect the shared toolchain without opening a tools session:

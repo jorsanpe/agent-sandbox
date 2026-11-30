@@ -27,7 +27,7 @@ flock -n 9 || die 'Another tool-installation, upgrade, or setup session is runni
 bin_dir="$HOME/.local/bin"
 upgrade_dir="$HOME/.local/share/agent-sandbox"
 [[ ! -L $upgrade_dir ]] || die 'Refusing to remove support files through a symlink.'
-for agent in claude codex agent-sandbox sandbox-tools codex-sandbox; do
+for agent in claude codex agy agent-sandbox sandbox-tools codex-sandbox; do
   target="$bin_dir/$agent"
   if [[ -f $target && ! -L $target ]] &&
      grep -Eq '^# agent-sandbox-managed-wrapper-v[0-9]+$' "$target"; then

@@ -6,13 +6,14 @@ agents can work on your project without exposing your entire home directory.
 Agents can modify or delete files in the mounted directory.
 
 The project aims to integrate seamlessly with your usual workflow: launch
-`claude` or `codex` from your terminal as you normally would, while Agent Sandbox
-handles the containers, persistent settings, and shared development environment.
+`claude`, `codex`, or `agy` from your terminal as you normally would, while
+Agent Sandbox handles the containers, persistent settings, and shared
+development environment.
 
-The `claude` and `codex` commands start a separate container for each session,
-with persistent agent settings and basic development software including Git,
-Node.js, Go, Python, and build tools. Both agents share a development image,
-so additional tools installed once are available to both.
+The `claude`, `codex`, and `agy` commands start a separate container for each
+session, with persistent agent settings and basic development software including Git,
+Node.js, Go, Python, and build tools. All agents share a development image,
+so additional tools installed once are available to all three.
 
 ## Installation
 
@@ -28,7 +29,7 @@ hash -r
 ```
 
 Add the `export PATH` line to your `~/.bashrc` or `~/.zshrc`. The installer
-creates `claude`, `codex`, and `agent-sandbox` wrappers in `~/.local/bin`.
+creates `claude`, `codex`, `agy`, and `agent-sandbox` wrappers in `~/.local/bin`.
 Move any unrelated files already using those names aside before installing,
 and remove shell aliases or functions that override the wrappers.
 
@@ -37,7 +38,7 @@ setup, without `sudo`. It does not register a package with `apt` or `dpkg`.
 
 | Location | Contents |
 | --- | --- |
-| `~/.local/bin` | Managed `claude`, `codex`, and `agent-sandbox` commands |
+| `~/.local/bin` | Managed `claude`, `codex`, `agy`, and `agent-sandbox` commands |
 | `~/.local/share/agent-sandbox` | Entrypoint, upgrade scripts, image definitions, and registered source path |
 | `~/.local/state/agent-sandbox` | Lock file shared by installation, upgrades, tool changes, and uninstall |
 | Docker storage | Shared tools images, tools containers, backups, and separate agent state volumes |
@@ -78,6 +79,8 @@ cd ~/projects/my-project
 codex
 # Or:
 claude
+# Or Google Antigravity CLI:
+agy
 ```
 
 Arguments and piped input work as usual:
@@ -121,8 +124,9 @@ installing the updated wrappers to restore your ChatGPT login.
 ### Finding previous Codex sessions
 
 Run `codex resume --all` to include sessions recorded in other project paths.
-The launcher pins `HOME=/home/node` and `CODEX_HOME=/home/node/.codex`,
-with your host's `~/.codex` mounted at that location, including after upgrades.
+The launcher sets `HOME` to your host user's home path and `CODEX_HOME` to
+`$HOME/.codex`, with your host's `~/.codex` mounted at the same absolute path,
+including after upgrades.
 
 Previous sandbox sessions and credentials in the Docker state volume are kept,
 but the host folder mount hides them. They are not automatically copied or
@@ -136,6 +140,32 @@ Claude prompts for login on its first launch. You can also export
 `ANTHROPIC_API_KEY` on the host. Claude shares the host's `~/.claude` folder;
 its separate `~/.claude.json` file persists in the sandbox Docker volume.
 
+### Antigravity CLI login
+
+Run `agy` inside a project. Complete the first-launch setup, then open the
+printed sign-in URL in your host browser and paste the authorization code back
+into the terminal. The sandbox uses the manual remote sign-in flow and file
+storage for tokens; it does not connect to your host keyring. Sign out using
+`/logout` inside Antigravity.
+
+Settings and file credentials persist in the mounted host `~/.gemini` directory.
+This includes Antigravity settings under `~/.gemini/antigravity-cli` and shared
+configuration under `~/.gemini/config`. A host keyring login is not imported;
+complete sign-in inside the sandbox once.
+
+For Gemini API billing, set `"modelProvider": "gemini"` in
+`~/.gemini/antigravity-cli/settings.json` and export `GEMINI_API_KEY` before
+running `agy`. The wrapper forwards this variable and optional
+`GOOGLE_GEMINI_BASE_URL`; a key alone does not select API billing. See Google's
+[authentication guide](https://antigravity.google/docs/install/).
+
+Antigravity is installed with Google's
+[official installer](https://antigravity.google/cli/install.sh) in
+`/usr/local/bin/agy`. Background self-updates are disabled because the container
+root filesystem is read-only; use `agent-sandbox upgrade agents` to update it.
+For an existing installation, rerun `./install.sh` to add the `agy` wrapper and
+CLI while retaining your shared tools image.
+
 ### Share host skills and memories
 
 Agent folders mount automatically as writable directories on every launch.
@@ -144,9 +174,15 @@ these folders persist directly on the host. No configuration is needed.
 
 | Host directory | Container directory | Mounted for |
 | --- | --- | --- |
-| `~/.claude` | `/home/node/.claude` | Claude |
-| `~/.codex` | `/home/node/.codex` | Codex, including login/logout |
-| `~/.agents` | `/home/node/.agents` | Both agents, except login/logout |
+| `~/.claude` | `$HOME/.claude` | Claude |
+| `~/.codex` | `$HOME/.codex` | Codex, including login/logout |
+| `~/.gemini` | `$HOME/.gemini` | Antigravity CLI |
+| `~/.agents` | `$HOME/.agents` | All agents, except Codex login/logout |
+
+Here `$HOME` is your host home path (for example, `/home/jordi-sanchez`).
+The sandbox uses this as its home too; it does not mount your entire host home.
+Run `bash install.sh` again to refresh existing wrappers and image home settings,
+then exit and relaunch agents to pick up the change.
 
 Missing directories are created with private permissions. These mounts include
 the entire directory: skills, memories, settings, history, and any credentials
@@ -213,8 +249,8 @@ You can also install a tool with a single command:
 agent-sandbox npm install -g pnpm
 ```
 
-New Claude and Codex sessions use the updated image; restart existing sessions
-to pick up the tools. No Dockerfile changes or manual rebuilds are needed.
+New Claude, Codex, and Antigravity sessions use the updated image; restart
+existing sessions to pick up the tools. No Dockerfile changes or manual rebuilds are needed.
 Use `/usr/local` or `/opt` for shared installations; npm's global prefix and
 Go's `GOBIN` are already configured for shared executables.
 
@@ -238,7 +274,7 @@ upgrades the tools image. Keep that checkout available and clean; local edits,
 diverged history, or a failed pull stop the upgrade.
 
 The full upgrade migrates Bookworm images to Trixie and updates Node, Go,
-Debian packages, global npm tools, and both agents. Custom tools are carried
+Debian packages, global npm tools, and all three agents. Custom tools are carried
 forward. The previous tools image and tools container are backed up; agent
 login/settings volumes are preserved. Exit and relaunch running agents after
 success. Your terminal window can stay open.
@@ -246,7 +282,7 @@ success. Your terminal window can stay open.
 For smaller updates that leave the application and base runtimes unchanged:
 
 ```bash
-agent-sandbox upgrade agents  # Latest Codex and Claude Code
+agent-sandbox upgrade agents  # Latest Codex, Claude Code, and Antigravity CLI
 agent-sandbox upgrade system  # Packages within the current Debian release
 agent-sandbox upgrade npm     # Global npm packages within their version ranges
 ```
@@ -276,7 +312,7 @@ The default image is based on Debian 13 (Trixie) and includes:
 
 | Tools | Purpose |
 | --- | --- |
-| OpenAI Codex and Claude Code | Coding agents, installed at their latest versions when the image is built |
+| OpenAI Codex, Claude Code, and Google Antigravity CLI | Coding agents, installed at their latest versions when the image is built |
 | Node.js 24 LTS and npm | Run JavaScript and install Node.js packages |
 | Go 1.27.2 | Build, test, and install Go programs |
 | Python 3.13 and `venv` | Run Python and create isolated package environments |

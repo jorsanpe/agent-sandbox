@@ -10,8 +10,9 @@ command -v git >/dev/null || die 'Git is required to update Agent Sandbox.'
 [[ -d $source_dir ]] || die 'The source checkout has moved. Run install.sh from its new location.'
 [[ $(git -C "$source_dir" rev-parse --show-toplevel) == "$source_dir" ]] || die 'The registered source is not a Git checkout root.'
 [[ -z $(git -C "$source_dir" status --porcelain) ]] || die 'Source checkout has local changes. Commit or preserve them before upgrading.'
-for agent in claude codex agent-sandbox; do
+for agent in claude codex agy agent-sandbox; do
   target="$bin_dir/$agent"
+  if [[ $agent == agy && ! -e $target && ! -L $target ]]; then continue; fi
   [[ -f $target && ! -L $target ]] || die "Expected a managed wrapper at $target. Run install.sh."
   grep -Eq '^# agent-sandbox-managed-wrapper-v[0-9]+$' "$target" || die "Refusing to replace an unmanaged wrapper: $target"
 done
@@ -26,10 +27,14 @@ cleanup() {
   status=$?
   if (( publishing )); then
     for target in "${installed[@]}"; do
-      cp -p -- "$stage/backup/${target##*/}" "$target" || true
+      if [[ -f $stage/backup/${target##*/} ]]; then
+        cp -p -- "$stage/backup/${target##*/}" "$target" || true
+      else
+        rm -f -- "$target"
+      fi
     done
   fi
-  for agent in claude codex agent-sandbox; do
+  for agent in claude codex agy agent-sandbox; do
     rm -f -- "$bin_dir/.$agent.new"
   done
   rm -rf -- "$stage"
@@ -47,8 +52,8 @@ done
 for resource in "${resources[@]}"; do
   cp -p -- "$upgrade_dir/$resource" "$stage/backup/$resource"
 done
-for agent in claude codex agent-sandbox; do
-  cp -p -- "$bin_dir/$agent" "$stage/backup/$agent"
+for agent in claude codex agy agent-sandbox; do
+  if [[ -f $bin_dir/$agent ]]; then cp -p -- "$bin_dir/$agent" "$stage/backup/$agent"; fi
   install -m 0755 "$stage/launcher.sh" "$bin_dir/.$agent.new"
 done
 publishing=1
@@ -56,7 +61,7 @@ for resource in "${resources[@]}"; do
   installed+=("$upgrade_dir/$resource")
   mv -- "$stage/$resource" "$upgrade_dir/$resource"
 done
-for agent in claude codex agent-sandbox; do
+for agent in claude codex agy agent-sandbox; do
   installed+=("$bin_dir/$agent")
   mv -- "$bin_dir/.$agent.new" "$bin_dir/$agent"
 done

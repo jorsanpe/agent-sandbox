@@ -4,12 +4,16 @@ set -euo pipefail
 
 die() { printf 'agent-sandbox: %s\n' "$*" >&2; exit 2; }
 agent=${0##*/}
-case "$agent" in claude|codex|agent-sandbox) ;; *) die 'Run install.sh to install the wrappers.' ;; esac
+case "$agent" in claude|codex|agy|agent-sandbox) ;; *) die 'Run install.sh to install the wrappers.' ;; esac
 command -v docker >/dev/null || die 'Docker is required.'
 agent_uid=$(id -u)
 agent_gid=$(id -g)
 [[ $agent_uid != 0 ]] || die 'Run as your regular, non-root user.'
 image="agent-sandbox:dev-$agent_uid"
+[[ $HOME == /* && $HOME != / ]] || die 'HOME must be an absolute user home directory.'
+case "$HOME" in
+  *','*|*'"'*|*$'\n'*|*$'\r'*) die 'Home paths cannot contain commas, quotes, or newlines.' ;;
+esac
 
 if [[ $agent == agent-sandbox ]]; then
   case "${1:-}" in
@@ -20,7 +24,7 @@ Usage: agent-sandbox [COMMAND [ARG...]]
 
 With no command, open a shell to install shared tools.
 Upgrade targets (default: all):
-  agents  Install the latest Codex and Claude Code releases.
+  agents  Install the latest Codex, Claude Code, and Antigravity CLI releases.
   system  Upgrade installed Debian packages from configured repositories.
   npm     Update global npm packages within their declared version ranges.
   all     Upgrade the base OS, Node.js and Go, system packages, npm tools, and agents.
@@ -35,6 +39,10 @@ EOF
       upgrade_target=${2:-all}
       case "$upgrade_target" in all|agents|system|npm) ;; *) die "Unknown upgrade target: $upgrade_target" ;; esac
       if [[ $upgrade_target != all ]]; then
+        antigravity_installer=
+        if [[ $upgrade_target == agents ]]; then
+          antigravity_installer=$(cat "$HOME/.local/share/agent-sandbox/entrypoint.sh")
+        fi
         set -- bash -euo pipefail -c '
         target=$1
         if [[ $target == all || $target == system ]]; then
@@ -47,9 +55,10 @@ EOF
         fi
         if [[ $target == all || $target == agents ]]; then
           npm install --global --allow-scripts=@anthropic-ai/claude-code @openai/codex@latest @anthropic-ai/claude-code@latest
-          { codex --version; claude --version; } > /opt/agent-versions.txt
+          bash -euo pipefail -c "$2" sandbox-install install-agy
+          { codex --version; claude --version; agy --version; } > /opt/agent-versions.txt
         fi
-      ' sandbox-upgrade "$upgrade_target"
+      ' sandbox-upgrade "$upgrade_target" "$antigravity_installer"
       fi
       ;;
   esac
@@ -101,8 +110,8 @@ EOF
     exit "$result"
   fi
   docker commit \
-    --change 'ENV HOME=/home/node' \
-    --change 'ENV CODEX_HOME=/home/node/.codex' \
+    --change "ENV HOME=\"$HOME\"" \
+    --change "ENV CODEX_HOME=\"$HOME/.codex\"" \
     --change 'USER node' \
     --change 'WORKDIR /workspace' \
     --change 'ENTRYPOINT ["/usr/local/bin/agent-entrypoint"]' \
@@ -147,6 +156,17 @@ else
   project=/tmp
 fi
 state="agent-sandbox-$agent-$agent_uid"
+# Full application refreshes can introduce agy to an existing installation.
+# Initialize its home without mounting project files or host credentials.
+if [[ $agent == agy ]] && ! docker volume inspect "$state" >/dev/null 2>&1; then
+  docker volume create "$state" >/dev/null
+  docker run --rm --network none --read-only --user 0:0 \
+    --cap-drop ALL --cap-add CHOWN --cap-add FOWNER \
+    --security-opt no-new-privileges:true \
+    --mount "type=volume,src=$state,dst=/state,volume-nocopy" \
+    --entrypoint /bin/sh "$image" -c \
+    'chown "$1:$2" /state && chmod 700 /state' sh "$agent_uid" "$agent_gid"
+fi
 docker volume inspect "$state" >/dev/null 2>&1 || die 'Persistent state volume is missing. Run install.sh first.'
 
 # Browser OAuth listens on loopback inside the container. On Linux, sharing
@@ -177,10 +197,10 @@ args=(run --rm --init --interactive
   --workdir "$project"
   --entrypoint /bin/bash
   --mount "type=bind,src=$entrypoint_file,dst=/run/agent-sandbox-entrypoint.sh,readonly"
-  --mount "type=volume,src=$state,dst=/home/node,volume-nocopy"
+  --mount "type=volume,src=$state,dst=$HOME,volume-nocopy"
   --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777
-  --env HOME=/home/node
-  --env CODEX_HOME=/home/node/.codex
+  --env "HOME=$HOME"
+  --env "CODEX_HOME=$HOME/.codex"
   --env "TERM=${TERM:-xterm-256color}"
 )
 if (( ! auth_command )); then
@@ -189,6 +209,7 @@ fi
 # Share host skills, memories, and agent state on every launch. Keep the
 # volume mounted underneath for all other home files and existing saved data.
 host_state_dirs=(".$agent")
+if [[ $agent == agy ]]; then host_state_dirs=(.gemini); fi
 if (( ! auth_command )); then host_state_dirs+=(.agents); fi
 for state_dir in "${host_state_dirs[@]}"; do
   host_state="$HOME/$state_dir"
@@ -205,7 +226,7 @@ for state_dir in "${host_state_dirs[@]}"; do
   case "$host_state" in
     *','*|*'"'*|*$'\n'*|*$'\r'*) die 'Agent state paths cannot contain commas, quotes, or newlines.' ;;
   esac
-  args+=(--mount "type=bind,src=$host_state,dst=/home/node/$state_dir,bind-recursive=disabled")
+  args+=(--mount "type=bind,src=$host_state,dst=$HOME/$state_dir,bind-recursive=disabled")
 done
 if [[ -t 0 && -t 1 ]]; then args+=(--tty); fi
 # Reuse the host's existing SSH agent. Only the socket and known_hosts file are
@@ -256,6 +277,11 @@ fi
 case "$agent" in
   claude)
     if [[ -n ${ANTHROPIC_API_KEY:-} ]]; then args+=(--env ANTHROPIC_API_KEY); fi ;;
+  agy)
+    for variable in GEMINI_API_KEY GOOGLE_GEMINI_BASE_URL; do
+      if [[ -n ${!variable:-} ]]; then args+=(--env "$variable"); fi
+    done
+    ;;
 esac
 # Docker is the isolation boundary. Its hardened namespace/seccomp settings can
 # prevent Codex's nested bubblewrap sandbox from starting even benign commands.

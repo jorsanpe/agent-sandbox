@@ -61,6 +61,6 @@ npm update --global --allow-scripts="$allowed_scripts"
 npm install --global --allow-scripts="$allowed_scripts" @openai/codex@latest @anthropic-ai/claude-code@latest
 # Rebuild native npm dependencies for the new Node ABI.
 npm rebuild --global --strict-allow-scripts --allow-scripts="$allowed_scripts"
-{ codex --version; claude --version; } > /opt/agent-versions.txt
+{ codex --version; claude --version; agy --version; } > /opt/agent-versions.txt
 npm cache clean --force
 rm -rf /var/lib/apt/lists/* /opt/agent-sandbox-upgrade

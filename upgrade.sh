@@ -30,18 +30,18 @@ else
   docker image tag "$image" "$snapshot"
 fi
 printf 'Building full upgrade. Previous shared image: %s\n' "$backup"
-docker build --pull --no-cache --build-arg "SANDBOX_UID=$agent_uid" \
+docker build --pull --no-cache --build-arg "SANDBOX_UID=$agent_uid" --build-arg "SANDBOX_HOME=$HOME" \
   -t "$target" "$upgrade_dir"
 docker build --no-cache -f "$upgrade_dir/Upgrade.Dockerfile" \
-  --build-arg "TARGET_IMAGE=$target" --build-arg "CURRENT_IMAGE=$snapshot" \
+  --build-arg "SANDBOX_HOME=$HOME" --build-arg "TARGET_IMAGE=$target" --build-arg "CURRENT_IMAGE=$snapshot" \
   -t "$candidate" "$upgrade_dir"
 docker run --rm --network none --read-only --user "$agent_uid:$agent_gid" \
   --cap-drop ALL --security-opt no-new-privileges:true \
-  --tmpfs "/home/node:rw,nosuid,nodev,uid=$agent_uid,gid=$agent_gid" \
+  --tmpfs "$HOME:rw,nosuid,nodev,uid=$agent_uid,gid=$agent_gid" \
   --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
   --entrypoint /bin/bash "$candidate" -euc '
     node --version; npm --version; go version; python3 --version
-    codex --version; claude --version; git --version; gcc --version
+    codex --version; claude --version; agy --version; git --version; gcc --version
     python3 -m venv /tmp/check-venv
     /tmp/check-venv/bin/python -c "import ssl"
   '

@@ -25,7 +25,7 @@ class UninstallTests(unittest.TestCase):
                               env=self.env, capture_output=True, text=True)
 
     def test_removes_managed_files_and_is_repeatable(self):
-        for name in ('claude', 'codex', 'agent-sandbox', 'sandbox-tools', 'codex-sandbox'):
+        for name in ('claude', 'codex', 'agy', 'agent-sandbox', 'sandbox-tools', 'codex-sandbox'):
             (self.bin / name).write_text('#!/bin/bash\n# agent-sandbox-managed-wrapper-v8\n')
         (self.support / 'entrypoint.sh').write_text('managed support\n')
         (self.support / 'source-dir').write_text('/kept/source\n')

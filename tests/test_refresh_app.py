@@ -56,7 +56,7 @@ class RefreshAppTests(unittest.TestCase):
         result = self.refresh()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Updated upstream entrypoint', (self.installed / 'entrypoint.sh').read_text())
-        for agent in ('codex', 'claude', 'agent-sandbox'):
+        for agent in ('codex', 'claude', 'agy', 'agent-sandbox'):
             self.assertEqual((self.bin / agent).read_bytes(), (self.source / 'launcher.sh').read_bytes())
             self.assertTrue(os.access(self.bin / agent, os.X_OK))
         self.assertEqual(list(self.installed.glob('.refresh-*')), [])
@@ -110,3 +110,28 @@ class RefreshAppTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('unmanaged', result.stderr)
         self.assertEqual((self.bin / 'codex').read_text(), 'unrelated wrapper\n')
+
+    def test_unmanaged_agy_is_preserved(self):
+        (self.bin / 'agy').write_text('unrelated Antigravity installation\n')
+        result = self.refresh()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('unmanaged', result.stderr)
+        self.assertEqual((self.bin / 'agy').read_text(), 'unrelated Antigravity installation\n')
+
+    def test_wrapper_publication_failure_removes_new_agy(self):
+        before = {name: (self.installed / name).read_bytes() for name in RESOURCES}
+        fake_bin = self.root / 'fake-bin'
+        fake_bin.mkdir()
+        mv = fake_bin / 'mv'
+        real_mv = shutil.which('mv')
+        mv.write_text('#!/usr/bin/env python3\nimport os, sys\n'
+                      f'if sys.argv[-1] == {str(self.bin / "agent-sandbox")!r}: sys.exit(31)\n'
+                      f'os.execv({real_mv!r}, [{real_mv!r}, *sys.argv[1:]])\n')
+        mv.chmod(0o755)
+        self.env['PATH'] = str(fake_bin) + ':' + os.environ['PATH']
+        result = self.refresh()
+        self.assertEqual(result.returncode, 31, result.stderr)
+        self.assertFalse((self.bin / 'agy').exists())
+        for name, content in before.items():
+            self.assertEqual((self.installed / name).read_bytes(), content)
+        self.assertEqual(list(self.bin.glob('.*.new')), [])

@@ -9,26 +9,30 @@ COPY --from=go /usr/local/go /usr/local/go
 ARG CODEX_VERSION=latest
 ARG CLAUDE_VERSION=latest
 ARG SANDBOX_UID=1000
+ARG SANDBOX_HOME=/home/sandbox
 
 # OpenSSH requires a passwd entry for the non-root runtime UID.
-RUN if ! getent passwd "$SANDBOX_UID" >/dev/null; then usermod -u "$SANDBOX_UID" node; fi
+RUN if ! getent passwd "$SANDBOX_UID" >/dev/null; then usermod -u "$SANDBOX_UID" node; fi \
+    && mkdir -p "$(dirname "$SANDBOX_HOME")" \
+    && usermod --home "$SANDBOX_HOME" --move-home node
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        bash ca-certificates curl git openssh-client ripgrep procps python3 python3-venv build-essential \
     && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0555 entrypoint.sh /usr/local/bin/agent-entrypoint
+RUN /usr/local/bin/agent-entrypoint install-agy
 RUN npm install --global --allow-scripts=@anthropic-ai/claude-code \
       "@openai/codex@${CODEX_VERSION}" \
       "@anthropic-ai/claude-code@${CLAUDE_VERSION}" \
     && npm cache clean --force \
-    && { codex --version; claude --version; } > /opt/agent-versions.txt
+    && { codex --version; claude --version; agy --version; } > /opt/agent-versions.txt
 
-ENV HOME=/home/node \
-    CODEX_HOME=/home/node/.codex \
-    PATH="/usr/local/go/bin:/home/node/go/bin:/home/node/.local/bin:${PATH}" \
+ENV HOME=${SANDBOX_HOME} \
+    CODEX_HOME=${SANDBOX_HOME}/.codex \
+    PATH="/usr/local/go/bin:${SANDBOX_HOME}/go/bin:${SANDBOX_HOME}/.local/bin:${PATH}" \
     DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
-COPY --chmod=0555 entrypoint.sh /usr/local/bin/agent-entrypoint
 RUN mkdir /workspace && chown node:node /workspace
 WORKDIR /workspace
 USER node
